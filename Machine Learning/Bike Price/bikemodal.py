@@ -9,7 +9,7 @@
 
 # @app.route('/bio')
 # def intro():
-#     return "Hello my name is Mahipal"
+#     return "Hello my name is Himanshu Prajapat"
 
 # if __name__ == "__main__":
 #     app.run(debug=True)
@@ -40,8 +40,6 @@
 
 # if __name__ == "__main__":
 #     app.run(debug=True)
-
-
 # from flask import Flask
 
 
@@ -51,7 +49,7 @@
 
 # @app.route('/bio')
 # def intro():
-#     return "Hello my name is Mahipal"
+#     return "Hello my name is Rohit"
 
 
 
@@ -104,13 +102,12 @@ def predict():
 
         pred = model.predict([[brand_name,owner,kms_driven,age,power]])
         
-        # print("outcome :- ",[brand_name,owner,age,power,kms_driven])
+        print("outcome :- ",[brand_name,owner,age,power,kms_driven])
 
         print("prediction :- ", pred)
         
-    return render_template('project.html')
+    return render_template('project.html',prediction= pred)
 
 
 if __name__ == "__main__":
     app.run(debug=True)
-
