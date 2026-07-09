@@ -1,30 +1,38 @@
 import os
+
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3' 
+os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0' 
 import cv2
 import numpy as np
 import pandas as pd
 import matplotlib
-matplotlib.use('Agg')  # Prevents GUI errors in Flask threads
+matplotlib.use('Agg') 
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from flask import Flask, render_template, request, send_from_path, flash
+from flask import Flask, render_template, request, send_from_directory, flash
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import GRU, LSTM, Dense, TimeDistributed
 
 app = Flask(__name__)
 app.secret_key = "super_secret_key_for_showcase"
 UPLOAD_FOLDER = os.path.join('static', 'uploads')
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+if os.path.exists(UPLOAD_FOLDER):
+    if not os.path.isdir(UPLOAD_FOLDER):
+        os.remove(UPLOAD_FOLDER)
+        os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+else:
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
-# --- Deep Learning Model (LSTM + GRU) ---
+
 def build_dl_refiner():
     """
     Builds a sequence model using both LSTM and GRU layers to analyze
     pixel intensity rows and learn noise/watermark distributions.
     """
     model = Sequential([
-        # Input shape representing sequence of pixel rows
         LSTM(64, input_shape=(None, 3), return_sequences=True),
         GRU(64, return_sequences=True),
         TimeDistributed(Dense(3, activation='sigmoid'))
@@ -32,7 +40,7 @@ def build_dl_refiner():
     model.compile(optimizer='adam', loss='mse')
     return model
 
-# Initialize model
+
 refiner_model = build_dl_refiner()
 
 def analyze_and_remove_watermark(image_path, output_path):
@@ -41,14 +49,14 @@ def analyze_and_remove_watermark(image_path, output_path):
     and visualizes pixel intensity distribution using Seaborn.
     """
     try:
-        # 1. Load image using OpenCV
+       
         img = cv2.imread(image_path)
         if img is None:
             raise ValueError("Incompatible or corrupt image file.")
 
        
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        # Assuming light/white watermark; adaptive thresholding flags high-intensity areas
+       
         _, mask = cv2.threshold(gray, 220, 255, cv2.THRESH_BINARY)
         
     
