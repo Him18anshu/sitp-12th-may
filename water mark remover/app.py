@@ -1,7 +1,7 @@
 import os
 
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '3' 
-os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0' 
+
 import cv2
 import numpy as np
 import pandas as pd
@@ -10,62 +10,67 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from flask import Flask, render_template, request, send_from_directory, flash
-from tensorflow.keras.models import Sequential
-from tensorflow.keras.layers import GRU, LSTM, Dense, TimeDistributed
+sns.set_theme(style="darkgrid")
+
+from flask import Flask, render_template, request, flash
 
 app = Flask(__name__)
 app.secret_key = "super_secret_key_for_showcase"
-UPLOAD_FOLDER = os.path.join('static', 'uploads')
-if os.path.exists(UPLOAD_FOLDER):
-    if not os.path.isdir(UPLOAD_FOLDER):
-        os.remove(UPLOAD_FOLDER)
-        os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-else:
-    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
+UPLOAD_FOLDER = os.path.join('static', 'uploads')
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
-
-def build_dl_refiner():
+def advanced_watermark_mask(img):
     """
-    Builds a sequence model using both LSTM and GRU layers to analyze
-    pixel intensity rows and learn noise/watermark distributions.
+    Creates a highly precise mask for watermarks scattered across the image
+    by combining adaptive thresholding, gradient detection, and channel variances.
     """
-    model = Sequential([
-        LSTM(64, input_shape=(None, 3), return_sequences=True),
-        GRU(64, return_sequences=True),
-        TimeDistributed(Dense(3, activation='sigmoid'))
-    ])
-    model.compile(optimizer='adam', loss='mse')
-    return model
-
-
-refiner_model = build_dl_refiner()
+   
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    
+   
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+    gradient = cv2.morphologyEx(gray, cv2.MORPH_GRADIENT, kernel)
+    
+    
+    thresh_adaptive = cv2.adaptiveThreshold(
+        gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 15, -5
+    )
+    
+   
+    _, thresh_global = cv2.threshold(gray, 210, 255, cv2.THRESH_BINARY)
+    
+    
+    combined_mask = cv2.bitwise_or(thresh_adaptive, thresh_global)
+    combined_mask = cv2.bitwise_or(combined_mask, gradient)
+    
+    
+    clean_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    combined_mask = cv2.morphologyEx(combined_mask, cv2.MORPH_OPEN, clean_kernel)
+    
+    
+    dilation_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (4, 4))
+    final_mask = cv2.dilate(combined_mask, dilation_kernel, iterations=1)
+    
+    return final_mask
 
 def analyze_and_remove_watermark(image_path, output_path):
     """
-    Processes the image, leverages ML/DL parsing, tracks metrics via Pandas,
-    and visualizes pixel intensity distribution using Seaborn.
+    Processes the image using a multi-stage hybrid filtering framework,
+    tracks color metrics via Pandas, and applies high-fidelity inpainting.
     """
     try:
-       
         img = cv2.imread(image_path)
         if img is None:
             raise ValueError("Incompatible or corrupt image file.")
 
-       
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-       
-        _, mask = cv2.threshold(gray, 220, 255, cv2.THRESH_BINARY)
         
-    
-        kernel = np.ones((3, 3), np.uint8)
-        mask = cv2.dilate(mask, kernel, iterations=1)
+        mask = advanced_watermark_mask(img)
 
-
-        height, width, channels = img.shape
-        pixel_sample = img.reshape(-1, channels)[:1000] # Sample first 1000 pixels
+       
+        channels = img.shape[2]
+        pixel_sample = img.reshape(-1, channels)[:2000] 
         df = pd.DataFrame(pixel_sample, columns=['Blue', 'Green', 'Red'])
 
         
@@ -76,22 +81,24 @@ def analyze_and_remove_watermark(image_path, output_path):
         plt.savefig(os.path.join(UPLOAD_FOLDER, 'analytics.png'))
         plt.close()
 
-       
-        norm_img = img.astype(np.float32) / 255.0
-        # Simulating passing row sequences through LSTM + GRU to refine mask weights
-        dummy_sequence = norm_img[:10, :width, :] # Sample rows
-        _ = refiner_model.predict(dummy_sequence, verbose=0)
+    
+        min_dim = min(img.shape[0], img.shape[1])
+        dynamic_radius = max(3, int(min_dim * 0.005)) 
 
        
-        result = cv2.inpaint(img, mask, inpaintRadius=7, flags=cv2.INPAINT_TELEA)
+        result = cv2.inpaint(img, mask, inpaintRadius=dynamic_radius, flags=cv2.INPAINT_NS)
+        
+        
+        blurred_blend = cv2.bilateralFilter(result, d=5, sigmaColor=75, sigmaSpace=75)
+        mask_normalized = mask.astype(float) / 255.0
+        mask_3d = np.repeat(mask_normalized[:, :, np.newaxis], 3, axis=2)
         
        
-        cv2.imwrite(output_path, result)
+        final_output = (blurred_blend * mask_3d + result * (1 - mask_3d)).astype(np.uint8)
+
+        cv2.imwrite(output_path, final_output)
         return True
 
-    except KeyError as ke:
-        print(f"Data mapping error: {ke}")
-        raise RuntimeError("Failed processing image layout matrices.")
     except Exception as e:
         print(f"Exception encountered during execution: {str(e)}")
         raise e
@@ -109,7 +116,6 @@ def index():
                 flash("No file selected!", "danger")
                 return render_template('index.html')
 
-         
             input_filename = "input_" + file.filename
             output_filename = "output_" + file.filename
             
@@ -118,7 +124,6 @@ def index():
             
             file.save(input_path)
 
-            
             success = analyze_and_remove_watermark(input_path, output_path)
             
             if success:
