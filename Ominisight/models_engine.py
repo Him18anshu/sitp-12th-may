@@ -2,7 +2,7 @@ import os
 import numpy as np
 import pandas as pd
 import matplotlib
-matplotlib.use('Agg')  # Prevents GUI thread crashes in Flask
+matplotlib.use('Agg')  
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -17,7 +17,7 @@ from tensorflow.keras.preprocessing.sequence import pad_sequences
 from sklearn.ensemble import RandomForestClassifier
 import re
 
-# GenAI Integration
+
 import google.generativeai as genai
 
 class OmniSightEngine:
@@ -28,7 +28,7 @@ class OmniSightEngine:
         self.dl_model = None
         self.ml_classifier = RandomForestClassifier(n_estimators=50, random_state=42)
         
-        # Configure GenAI (Make sure GEMINI_API_KEY is set in your environment variables)
+        
         genai.configure(api_key=os.getenv("GEMINI_API_KEY", "YOUR_FALLBACK_API_KEY"))
         
         
@@ -77,7 +77,7 @@ class OmniSightEngine:
         cleaned_dummies = [self._clean_text(t) for t in dummy_texts]
         self.tokenizer.fit_on_texts(cleaned_dummies)
         mock_ml_features = np.random.rand(30, 3)
-        mock_labels = np.array([2, 0, 1] * 10) # 2=Pos, 0=Neg, 1=Neu
+        mock_labels = np.array([2, 0, 1] * 10) 
         self.ml_classifier.fit(mock_ml_features, mock_labels)
 
     def pipeline_exec(self, raw_text, upload_dir):
@@ -88,9 +88,9 @@ class OmniSightEngine:
         padded_data = pad_sequences(sequences, maxlen=self.max_len)
         
        
-        dl_probs = self.dl_model.predict(padded_data)[0] # Returns array of 3 probabilities
+        dl_probs = self.dl_model.predict(padded_data)[0]
         
-        # 3. Machine Learning Meta-Stacking
+       
         text_length = len(raw_text)
         exclamation_density = raw_text.count('!') / (text_length + 1)
         max_dl_confidence = float(np.max(dl_probs))
@@ -102,7 +102,7 @@ class OmniSightEngine:
         classes = ['Negative', 'Neutral', 'Positive']
         final_sentiment = classes[final_class_idx]
         
-        # 4. Matplotlib & Seaborn Analytics Visualization
+       
         plt.figure(figsize=(6, 4))
         sns.set_theme(style="darkgrid")
         colors = ['#ff4d4d', '#ffc107', '#2ecc71']

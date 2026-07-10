@@ -29,7 +29,7 @@ def process_input():
         if not user_text:
             return jsonify({"status": "error", "message": "Input validation failed. Text field cannot be empty."}), 400
             
-        # Ensure target system storage path exists via OS
+        
         if not os.path.exists(app.config['UPLOAD_FOLDER']):
             os.makedirs(app.config['UPLOAD_FOLDER'])
             
